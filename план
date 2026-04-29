@@ -1,0 +1,144 @@
+import tkinter as tk
+from tkinter import ttk
+import json
+from datetime import datetime
+
+class TrainingPlanner(tk.Tk):
+
+    def __init__(self):
+
+        super().__init__()
+        self.title("Тренировочный Планнер")
+        self.geometry("600x400")
+        self.tasks = []
+        self.load_tasks()
+        self.create_widgets()
+
+    def create_widgets(self):
+
+        frame_input = ttk.Frame(self)
+        frame_input.pack(fill=tk.X, pady=10)
+
+        label_date = ttk.Label(frame_input, text="Дата:")
+        label_date.grid(row=0, column=0, sticky=tk.W, padx=5)
+        self.entry_date = ttk.Entry(frame_input)
+        self.entry_date.grid(row=0, column=1, sticky=tk.EW, padx=5)
+
+        label_type = ttk.Label(frame_input, text="Тип тренировки:")
+        label_type.grid(row=1, column=0, sticky=tk.W, padx=5)
+        self.entry_type = ttk.Entry(frame_input)
+        self.entry_type.grid(row=1, column=1, sticky=tk.EW, padx=5)
+
+        label_duration = ttk.Label(frame_input, text="Длительность (минуты):")
+        label_duration.grid(row=2, column=0, sticky=tk.W, padx=5)
+        self.entry_duration = ttk.Entry(frame_input)
+        self.entry_duration.grid(row=2, column=1, sticky=tk.EW, padx=5)
+
+        button_add = ttk.Button(frame_input, text="Добавить тренировку", command=self.add_training)
+        button_add.grid(row=3, columnspan=2, pady=10)
+
+        frame_table = ttk.Frame(self)
+        frame_table.pack(fill=tk.BOTH, expand=True)
+
+        columns = ("date", "type", "duration")
+        self.tree = ttk.Treeview(frame_table, columns=columns, show="headings")
+        self.tree.heading("date", text="Дата")
+        self.tree.heading("type", text="Тип тренировки")
+        self.tree.heading("duration", text="Длительность")
+        self.tree.pack(fill=tk.BOTH, expand=True)
+
+        filter_frame = ttk.Frame(self)
+        filter_frame.pack(fill=tk.X, pady=10)
+
+        label_filter_type = ttk.Label(filter_frame, text="Фильтр по типу тренировки:")
+        label_filter_type.pack(side=tk.LEFT, padx=5)
+        self.filter_type_var = tk.StringVar()
+        self.filter_type_combobox = ttk.Combobox(filter_frame, textvariable=self.filter_type_var)
+        self.filter_type_combobox.pack(side=tk.LEFT, padx=5)
+        self.filter_type_combobox.bind("<<ComboboxSelected>>", lambda e: self.apply_filters())
+
+        label_filter_date = ttk.Label(filter_frame, text="Фильтр по дате:")
+        label_filter_date.pack(side=tk.LEFT, padx=5)
+        self.filter_date_var = tk.StringVar()
+        self.filter_date_entry = ttk.Entry(filter_frame, textvariable=self.filter_date_var)
+        self.filter_date_entry.pack(side=tk.LEFT, padx=5)
+        self.filter_date_entry.bind("<KeyRelease>", lambda e: self.apply_filters())
+
+        self.update_tree()
+
+    def apply_filters(self):
+
+        filtered_tasks = [t for t in self.tasks if (
+            (not self.filter_type_var.get() or t["type"].lower().startswith(self.filter_type_var.get().lower())) and
+            (not self.filter_date_var.get() or t["date"] == self.filter_date_var.get())
+        )]
+        self.update_tree(filtered_tasks)
+
+    def update_tree(self, data=None):
+
+        items = self.tree.get_children()
+        for item in items:
+            self.tree.delete(item)
+        if data is None:
+            data = self.tasks
+        for task in data:
+            self.tree.insert("", tk.END, values=(task["date"], task["type"], task["duration"]))
+
+    def validate_inputs(self):
+
+        date_str = self.entry_date.get()
+        type_str = self.entry_type.get()
+        duration_str = self.entry_duration.get()
+
+        try:
+            datetime.strptime(date_str, "%Y-%m-%d")
+        except ValueError:
+            tk.messagebox.showerror("Ошибка", "Некорректный формат даты! Должен быть YYYY-MM-DD.")
+            return False
+
+        try:
+            int(duration_str)
+        except ValueError:
+            tk.messagebox.showerror("Ошибка", "Длительность должна быть целым числом!")
+            return False
+
+        if int(duration_str) <= 0:
+            tk.messagebox.showerror("Ошибка", "Длительность должна быть положительной!")
+            return False
+
+        return True
+
+    def add_training(self):
+
+        if self.validate_inputs():
+            training = {
+                "date": self.entry_date.get(),
+                "type": self.entry_type.get(),
+                "duration": self.entry_duration.get()
+            }
+            self.tasks.append(training)
+            self.save_tasks()
+            self.update_tree()
+            self.clear_entries()
+
+    def clear_entries(self):
+
+        self.entry_date.delete(0, tk.END)
+        self.entry_type.delete(0, tk.END)
+        self.entry_duration.delete(0, tk.END)
+
+    def load_tasks(self):
+
+        try:
+            with open("trainings.json", "r") as f:
+                self.tasks = json.load(f)
+        except FileNotFoundError:
+            pass
+
+    def save_tasks(self):
+
+        with open("trainings.json", "w") as f:
+            json.dump(self.tasks, f, indent=4)
+
+app = TrainingPlanner()
+app.mainloop()
